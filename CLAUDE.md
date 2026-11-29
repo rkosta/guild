@@ -30,7 +30,7 @@ VERSION              current version, single source of truth
 2. **analyst** writes `.guild/<slug>/plan.md` in the target project → orchestrator **stops for user approval**.
 3. Per task: **developer** (test-first) → **reviewer**. On CHANGES_REQUESTED, back to developer, max **2 fix rounds**, then escalate to the user.
 4. Orchestrator logs every agent run in the plan's `## Run log` and gives a summary (tier, models, files, tests, leftovers).
-5. If every task passed, **pr-reviewer** runs once and the orchestrator shows the user its output unchanged. Nothing acts on it.
+5. If every task passed, **pr-reviewer** runs once and the orchestrator shows the user its output unchanged. Its `[pre-existing]` and `[speculative]` findings go to `.guild/backlog.md`; nothing else acts on it, and the orchestrator never proposes a follow-up run.
 
 ### Three orchestrator modes, one set of agents
 - **Subagent mode** (`quest.md`): agents run as subagents in one session; the model is passed per launch.
@@ -41,10 +41,11 @@ VERSION              current version, single source of truth
 - **Installed at user level** (`~/.claude/`), never per project. Target projects must not need any setup or a CLAUDE.md.
 - **Build/test commands are auto-detected** from the target project (package.json, *.csproj/*.sln, pyproject.toml, Makefile, go.mod…). CLAUDE.md in the target is optional.
 - **Plans live in the target repo** under `.guild/`, git-ignored via `.git/info/exclude`. Never edit the target's `.gitignore` or any lint/format ignore config; agents ignore findings inside `.guild/` instead, and run formatters in write mode only on files they changed.
+- **Snapshots, never commits.** Orchestrators record `Base:`, `Task base:` and `End:` as dangling `git commit-tree` objects built from a temporary index, and reviewers diff between them. They never commit, stage, stash or switch branches in the target repo.
 - **Approval checkpoint only after the plan.** No per-task approvals.
 - **Developer works test-first** (red → green per acceptance criterion) and owns both tests and code; there is no separate tester (dropped in v4.0 to cut one agent run per task). It reuses the existing test framework, never adds a new one, and never weakens a test to get green. Its reply carries a `Red:` line per new test (the failure it showed before the code existed), and the reviewer treats a missing or implausible one, or a test that would pass without the change, as must-fix.
 - **Reviewer is read-only on code.** It has `Write` only so it can save its handoff file in Herdr and Orca mode.
-- **PR reviewer only reports.** It runs `pr-review-toolkit:review-pr` with every aspect except `simplify` (the simplifier edits code), and the orchestrator returns the output unchanged. It needs `Skill` and `Agent` because the skill launches review agents, and `Write` only for its handoff file.
+- **PR reviewer only reports.** It runs `pr-review-toolkit:review-pr` with every aspect except `simplify` (the simplifier edits code). Its review agents tag every finding `[introduced]`, `[pre-existing]` or `[speculative]`, scoped to `git diff <Base> <End>`, and the orchestrator returns the output unchanged. It needs `Skill` and `Agent` because the skill launches review agents, and `Write` only for its handoff file.
 - **Analyst reads Jira, nobody writes to it.** It has the claude.ai Atlassian connector's read tools (`getAccessibleAtlassianResources`, `getJiraIssue`, `listJiraIssueComments`, `searchJiraIssuesUsingJql`). The connector is optional: without it, the analyst works from the request text. `pnpm run check` rejects Atlassian write tools on any agent.
 - **Tiers are chosen by the user**, never by the analyst. No haiku in any tier.
 

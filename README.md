@@ -1,4 +1,4 @@
-# Guild — v4.2.0 (Herdr and Orca panes)
+# Guild — v4.3.0 (Herdr and Orca panes)
 
 Guild is a set of multi-agent workflows for Claude Code. Today it has one: `/quest`, the dev flow.
 
@@ -148,14 +148,18 @@ analyst ──► plan.md ──► YOU APPROVE
 
 | Agent | Job | Can edit code? |
 |---|---|---|
-| analyst | Understand the ask, requirements, acceptance criteria, a few vertical-slice tasks with blockers | Only writes the plan (Bash for read-only inspection) |
+| analyst | Understand the ask, verify how outside code behaves on failure/empty paths, requirements, acceptance criteria, a few vertical-slice tasks with blockers | Only writes the plan (Bash for read-only inspection) |
 | developer | Implements one task at a time test-first (writes a failing test per acceptance criterion, then the code), applies review fixes | Yes |
-| reviewer | Checks against acceptance criteria and that each one has a behavior test, runs build + tests | No — only writes its handoff file |
-| pr-reviewer | Runs `pr-review-toolkit:review-pr` once at the end (all aspects except `simplify`, which edits code) and returns the output. Nothing is fixed automatically | No — only writes its handoff file |
+| reviewer | Checks the task's snapshot diff against acceptance criteria and that each one has a behavior test, runs build + tests | No — only writes its handoff file |
+| pr-reviewer | Runs `pr-review-toolkit:review-pr` once at the end (all aspects except `simplify`, which edits code) over the whole run's snapshot diff, with every finding tagged `[introduced]`, `[pre-existing]` or `[speculative]`, and returns the output. Nothing is fixed automatically | No — only writes its handoff file |
 
 Extra tools beyond file/Bash access: all agents get `codegraph_explore` (used only if the project has `.codegraph/`); analyst, developer and reviewer also get the Figma read tools (`create_session` first) and analyst/developer get `Skill` (for `figma-design-to-code`). The analyst also gets read-only Jira tools from the claude.ai Atlassian connector, so a task like `/quest ABC-123` or one with a Jira link pulls in the ticket's description and comments; it never writes to Jira. If an MCP server isn't installed, those tools are simply unavailable. Agents never get Herdr or Artifact tools, and the agent files never mention Herdr or Orca.
 
 Plans and handoffs are git-ignored through `.git/info/exclude`, so `.gitignore` is never touched. Linters and formatters don't read that file, so they may still see `.guild/`. Agents ignore those findings and never edit lint/format config to hide them, and they run formatters in write mode only on the files they changed. Delete `.guild/` whenever you like.
+
+**Snapshots, never commits.** In a git repo the orchestrator records fixed points as dangling commit objects (`git add -A` into a temporary index, `git write-tree`, `git commit-tree`): `Base:` before the first task, `Task base:` before each task, `End:` before the PR review. Reviewers read `git diff` between two snapshots, so earlier tasks and old code don't come back as new findings. Snapshots run no hooks, move no branch, leave the staging area alone, respect `.gitignore` and `.git/info/exclude`, are never pushed, and git prunes them after about two weeks. `git status`, `git branch` and `git log --all` look the same before and after a run. Outside git, the agents get changed-file lists instead.
+
+**When the run stops.** The PR review's `[pre-existing]` and `[speculative]` findings go to `.guild/backlog.md` (`<date> | <slug> | <tag> | <file:line> | <summary>`). Only `[introduced]` Critical or Important findings are candidates for a follow-up `/quest`, and only when you ask for one; the orchestrator never proposes another round. The wrap-up lists checks only a person can do (hardware, real data, a deploy, a manual UI pass) and recommends doing them before any follow-up.
 
 ## Known limits (Herdr version)
 - At the start it lists panes left over from earlier runs and asks once whether to close them (never without your yes). Agent handles are `<slug>-<role>`, so leftovers don't block a new run; just don't reuse a slug that's still alive.

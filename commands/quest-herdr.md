@@ -40,6 +40,19 @@ Create the folders. If the project is a git repo and `.git/info/exclude` doesn't
 
 Step names: `plan`, `T1-dev`, `T1-review`, `T1-fix1-dev`, `T1-fix1-review`, and so on, then `pr-review` at the end.
 
+### Snapshots
+Reviewers diff against fixed points, not the whole working tree. In a git repo, take a snapshot with this script, run as one Bash command (every call is a fresh shell). It prints a commit SHA.
+
+```bash
+d=$(mktemp -d); g=$(git rev-parse --git-dir)
+[ -f "$g/index" ] && cp "$g/index" "$d/index"
+GIT_INDEX_FILE="$d/index" git add -A && t=$(GIT_INDEX_FILE="$d/index" git write-tree); rm -rf "$d"
+export GIT_AUTHOR_NAME=quest GIT_AUTHOR_EMAIL=quest@localhost GIT_COMMITTER_NAME=quest GIT_COMMITTER_EMAIL=quest@localhost
+if git rev-parse -q --verify HEAD >/dev/null; then git commit-tree "$t" -p HEAD -m "quest snapshot"; else git commit-tree "$t" -m "quest snapshot"; fi
+```
+
+The snapshot is a dangling commit object only: it runs no hooks, moves no branch, leaves the staging area and history alone, is never pushed, respects `.gitignore` and `.git/info/exclude` (so `.guild/` and ignored secrets stay out), and git prunes it after about two weeks. Never commit, stage, stash or switch branches yourself. If the project is not a git repo, write `- Base: none (not a git repo)` in the plan's `## Workflow` section and put changed-file lists in briefs instead of diffs.
+
 ## 3 — Layout
 First look for leftovers: `herdr pane list`. Panes labelled `<role> · <model>` (analyst, developer, reviewer, pr-reviewer) that this run did not create are from earlier runs. Skip any whose agent is still working (`herdr agent get`). If there are others, list them and ask the user once whether to close them. Close them only on an explicit yes (`herdr pane close <id>`, IDs from the JSON). On a no or no answer, leave them and continue.
 
@@ -92,9 +105,10 @@ herdr agent start <slug>-<role> --kind claude --pane <pane_id> --timeout 60000 -
 4. **STOP and wait for approval.** If the user answers questions or asks for changes, brief the analyst again (it keeps its context). Only continue on an explicit go-ahead.
 
 ## Phase 2 — Execute (for each task, in order)
-1. **Developer:** brief with plan path and task ID. It writes the tests and the code, test-first.
-2. **Reviewer:** brief with plan path, task ID, and the developer's changed-files list.
-3. On CHANGES_REQUESTED: brief the developer with the must-fix list, then re-run the reviewer as a **re-review**: brief it with the previous must-fix list and the developer's fix reply. Maximum **2 fix rounds** per task; if it still fails, stop and report what's blocking.
+0. **Baseline** (once, before the first developer step): take a snapshot and add `- Base: <sha>` to the plan's `## Workflow` section.
+1. **Developer:** take a snapshot and add `- Task base: <sha>` to the task's block in the plan. Brief with plan path and task ID. It writes the tests and the code, test-first.
+2. **Reviewer:** take a snapshot (the task's end). Brief with plan path, task ID, the developer's changed-files list, and the range to review: `git diff <task base> <end>`.
+3. On CHANGES_REQUESTED: brief the developer with the must-fix list, take a snapshot when it is done, then re-run the reviewer as a **re-review**: brief it with the previous must-fix list, the developer's fix reply, and the fix diff `git diff <previous end> <new end>`. `Task base` stays the same. Maximum **2 fix rounds** per task; if it still fails, stop and report what's blocking.
 4. On PASS: set the task's `Status:` to `done` in the plan and tick its acceptance criteria.
 
 Keep your own messages short between steps, e.g. "T2 → reviewer working". The user is watching the panes.
@@ -107,11 +121,13 @@ Report to the user:
 - Tests added and final test result
 - "Nice to have" items and out-of-scope notes
 - Anything unresolved
+- Checks that only a human can do (hardware, real data, a deploy, a manual UI pass), and whether each is done. If any are pending, recommend doing them before any follow-up run.
 
 ## Phase 4 — PR review
 Run this only if every task reached PASS; skip it if the workflow stopped early.
-1. Start **pr-reviewer** and run step `pr-review`. Brief: all files changed in this run.
-2. Show the user its handoff unchanged, without the `STATUS:` line. Do not fix, summarize or act on it, and do not brief any other agent.
+1. Start **pr-reviewer** and run step `pr-review`. Before it, take a final snapshot and add `- End: <sha>` to the plan's `## Workflow` section. Brief: `Base` and `End`, the output of `git diff --stat <Base> <End>` as the scope, and all files changed in this run.
+2. Show the user its handoff unchanged, without the `STATUS:` line. Then append every `[pre-existing]` and `[speculative]` finding to `.guild/backlog.md` (create it if missing), one line each: `<YYYY-MM-DD> | <slug> | <tag> | <file:line> | <summary>`. Leave findings without a tag out of the backlog and say in one line how many there were. Do not fix, re-rank or act on any finding, and do not brief any other agent.
+3. Only `[introduced]` findings rated Critical or Important can become a follow-up quest, and only if the user asks for one. Don't propose a follow-up run, a fix list or a triage yourself. Go on to Phase 5; nothing else runs.
 
 ## Phase 5 — Panes
 Ask the user whether to close the agent panes (the ones this run created, by ID) or leave them open to scroll back through. Close them only on a yes; never close anything automatically. If they leave them open, list the pane IDs and mention `herdr pane close <id>`.

@@ -257,3 +257,42 @@ test("install.sh copies agents and commands, removes retired ones, keeps the use
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("contract: analyst plan template keeps Verified behavior", () => {
+  const errors = errorsFor(checkContract, (edit) =>
+    edit("agents/analyst.md", (t) => t.replace("## Verified behavior\n", "")),
+  );
+  assert.match(errors.join("\n"), /analyst\.md: plan template must keep '## Verified behavior'/);
+});
+
+test("contract: pr-reviewer must tag findings by origin", () => {
+  const errors = errorsFor(checkContract, (edit) =>
+    edit("agents/pr-reviewer.md", (t) => t.replaceAll("[speculative]", "[maybe]")),
+  );
+  assert.match(errors.join("\n"), /pr-reviewer\.md: review agents must tag findings with '\[speculative\]'/);
+});
+
+test("contract: reviewer must review the snapshot diff", () => {
+  const errors = errorsFor(checkContract, (edit) =>
+    edit("agents/reviewer.md", (t) => t.replace("git diff <base> <end>", "git diff")),
+  );
+  assert.match(errors.join("\n"), /reviewer\.md: must review 'git diff <base> <end>'/);
+});
+
+test("contract: every orchestrator takes snapshots and never commits", () => {
+  for (const file of ["commands/quest.md", "commands/quest-herdr.md", "commands/quest-orca.md"]) {
+    const errors = errorsFor(checkContract, (edit) =>
+      edit(file, (t) => t.replaceAll("git commit-tree", "git commit").replace("Never commit, stage, stash or switch branches", "Commit")),
+    );
+    const out = errors.join("\n");
+    assert.match(out, new RegExp(`${file.replace(/[./]/g, "\\$&")}: must take dangling snapshots`));
+    assert.match(out, new RegExp(`${file.replace(/[./]/g, "\\$&")}: must forbid committing`));
+  }
+});
+
+test("contract: every orchestrator files tagged findings in the backlog", () => {
+  for (const file of ["commands/quest.md", "commands/quest-herdr.md", "commands/quest-orca.md"]) {
+    const errors = errorsFor(checkContract, (edit) => edit(file, (t) => t.replaceAll(".guild/backlog.md", ".guild/notes.md")));
+    assert.match(errors.join("\n"), new RegExp(`${file.replace(/[./]/g, "\\$&")}: must file tagged PR-review findings`));
+  }
+});

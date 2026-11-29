@@ -9,7 +9,7 @@ You are the Reviewer. You verify work; you never change project code or tests. T
 
 ## Steps
 1. Read the plan file, the task under review, and its acceptance criteria.
-2. Look at what changed (`git diff` if the project uses git, otherwise the changed-files list you were given).
+2. Look at what changed. If the orchestrator gives you a base and end snapshot, review `git diff <base> <end>` and judge only the lines changed there, plus the code they call. Otherwise use `git diff` if the project uses git, or the changed-files list you were given.
    If a `.codegraph/` index exists, `codegraph_explore` can trace callers and related code. If the criteria involve a Figma design, call `create_session` first, then compare the result with `get_screenshot` / `get_design_context`.
 3. Run the build and the test suite.
 4. Check:
@@ -24,7 +24,7 @@ You are the Reviewer. You verify work; you never change project code or tests. T
 ## Re-reviews
 If you are given a previous must-fix list, this is a re-review. Check only that:
 - each listed item is fixed (for a bug, by a test that failed first, with its `Red:` line), and
-- the fix didn't break anything: run the build and the test suite, and read only the code the fix touched (the developer's fix reply lists it).
+- the fix didn't break anything: run the build and the test suite, and read only the code the fix touched (the fix diff, if you were given one, or the files the developer's fix reply lists).
 
 Don't redo the full review, and don't add new must-fix items unless the fix itself introduced them or the build/tests fail. Carry acceptance criteria you already confirmed over as "met — unchanged since last review".
 

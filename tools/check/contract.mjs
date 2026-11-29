@@ -1,5 +1,7 @@
 import { listMd, read } from "./lib.mjs";
 
+const TAGS = ["[introduced]", "[pre-existing]", "[speculative]"];
+
 export function checkContract(root) {
   const errors = [];
   const fail = (file, msg) => errors.push(`${file}: ${msg}`);
@@ -17,6 +19,8 @@ export function checkContract(root) {
       for (const field of ["- Tests needed:", "- Blocked by:", "- Status: todo"]) {
         if (!text.includes(field)) fail(path, `plan template must keep the task field '${field}'`);
       }
+      // Outside behavior the plan relies on is verified, not assumed.
+      if (!/^## Verified behavior\s*$/m.test(text)) fail(path, "plan template must keep '## Verified behavior'");
     } else if (!/^## Reply format\s*$/m.test(text)) {
       fail(path, "missing '## Reply format' section");
     }
@@ -37,6 +41,12 @@ export function checkContract(root) {
   }
   // Re-reviews: orchestrators brief them, the reviewer knows how to scope one.
   if (!/^## Re-reviews\s*$/m.test(reviewer)) fail("agents/reviewer.md", "missing '## Re-reviews' (orchestrators brief fix rounds as re-reviews)");
+  // Reviews are scoped to snapshot diffs; PR-review findings carry origin tags the orchestrators file.
+  if (!reviewer.includes("git diff <base> <end>")) fail("agents/reviewer.md", "must review 'git diff <base> <end>' when given snapshots");
+  const prReviewer = read(root, "agents/pr-reviewer.md");
+  for (const tag of TAGS) {
+    if (!prReviewer.includes(tag)) fail("agents/pr-reviewer.md", `review agents must tag findings with '${tag}'`);
+  }
 
   for (const file of ["commands/quest.md", "commands/quest-herdr.md", "commands/quest-orca.md"]) {
     const text = read(root, file);
@@ -45,6 +55,9 @@ export function checkContract(root) {
     if (!text.includes("agent runs (developer + reviewer each)")) fail(file, "approval must show the agent-run estimate");
     if (/\btester\b/i.test(text)) fail(file, "there is no tester agent; the developer writes the tests");
     if (!/CHANGES_REQUESTED/.test(text) || !/\bPASS\b/.test(text)) fail(file, "must handle both PASS and CHANGES_REQUESTED verdicts");
+    if (!text.includes("git commit-tree") || !text.includes("Task base:")) fail(file, "must take dangling snapshots (commit-tree) and record 'Task base:'");
+    if (!text.includes("Never commit, stage, stash or switch branches")) fail(file, "must forbid committing, staging, stashing and switching branches");
+    if (!text.includes(".guild/backlog.md") || !TAGS.every((tag) => text.includes(tag))) fail(file, "must file tagged PR-review findings in .guild/backlog.md");
   }
 
   // Herdr mode: handoff completion signal and brief hygiene.
