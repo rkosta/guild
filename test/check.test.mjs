@@ -10,7 +10,7 @@ import { checkDrift } from "../tools/check/drift.mjs";
 import { checkContract } from "../tools/check/contract.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
-const COPY = ["agents", "commands", "scripts", "README.md", "CLAUDE.md", "CHANGELOG.md", "VERSION"];
+const COPY = ["agents", "commands", "scripts", "README.md", "CLAUDE.md", "CHANGELOG.md", "GLOSSARY.md", "VERSION"];
 
 /** Copy the real repo to a temp dir, apply `mutate(edit)`, return the dir. */
 function fixture(mutate = () => {}) {
@@ -62,11 +62,18 @@ test("frontmatter: agent name must match file name", () => {
   assert.match(errors.join("\n"), /name must equal the file name/);
 });
 
-test("frontmatter: reviewer cannot get Edit", () => {
+test("frontmatter: challenger cannot get Edit", () => {
   const errors = errorsFor(checkFrontmatter, (edit) =>
-    edit("agents/reviewer.md", (t) => t.replace("tools: Read,", "tools: Read, Edit,")),
+    edit("agents/challenger.md", (t) => t.replace("tools: Read,", "tools: Read, Edit,")),
   );
-  assert.match(errors.join("\n"), /reviewer must stay read-only/);
+  assert.match(errors.join("\n"), /challenger must stay read-only on code/);
+});
+
+test("contract: a reviewer mutation must be restored from the end snapshot", () => {
+  const errors = errorsFor(checkContract, (edit) =>
+    edit("agents/reviewer.md", (t) => t.replace("git restore --source=<end> --worktree", "git checkout")),
+  );
+  assert.match(errors.join("\n"), /reviewer\.md: a mutation must be restored with/);
 });
 
 test("frontmatter: pr-reviewer cannot get Edit", () => {
@@ -92,7 +99,7 @@ test("frontmatter: missing block is reported", () => {
 
 test("drift: tier table out of sync in one file", () => {
   const errors = errorsFor(checkDrift, (edit) =>
-    edit("README.md", (t) => t.replace("| standard | opus | sonnet | opus | opus |", "| standard | opus | opus | opus | opus |")),
+    edit("README.md", (t) => t.replace("| standard | opus | opus | sonnet | opus | opus |", "| standard | opus | opus | opus | opus | opus |")),
   );
   assert.match(errors.join("\n"), /README\.md: tier table differs/);
 });
@@ -100,7 +107,7 @@ test("drift: tier table out of sync in one file", () => {
 test("drift: haiku in a tier is rejected", () => {
   const errors = errorsFor(checkDrift, (edit) => {
     for (const f of ["commands/quest.md", "commands/quest-herdr.md", "commands/quest-orca.md", "README.md", "CLAUDE.md"]) {
-      edit(f, (t) => t.replace("| light | sonnet | sonnet | sonnet | sonnet |", "| light | haiku | sonnet | sonnet | sonnet |"));
+      edit(f, (t) => t.replace("| light | sonnet | sonnet | sonnet | sonnet | sonnet |", "| light | haiku | sonnet | sonnet | sonnet | sonnet |"));
     }
   });
   assert.match(errors.join("\n"), /no haiku in any tier/);
@@ -185,7 +192,7 @@ test("contract: agents must not mention Orca", () => {
 
 test("drift: quest-orca tier table must match", () => {
   const errors = errorsFor(checkDrift, (edit) =>
-    edit("commands/quest-orca.md", (t) => t.replace("| complex | opus | opus | opus | opus |", "| complex | opus | sonnet | opus | opus |")),
+    edit("commands/quest-orca.md", (t) => t.replace("| complex | opus | opus | opus | opus | opus |", "| complex | opus | sonnet | opus | opus | opus |")),
   );
   assert.match(errors.join("\n"), /commands\/quest-orca\.md: tier table differs/);
 });
@@ -294,5 +301,60 @@ test("contract: every orchestrator files tagged findings in the backlog", () => 
   for (const file of ["commands/quest.md", "commands/quest-herdr.md", "commands/quest-orca.md"]) {
     const errors = errorsFor(checkContract, (edit) => edit(file, (t) => t.replaceAll(".guild/backlog.md", ".guild/notes.md")));
     assert.match(errors.join("\n"), new RegExp(`${file.replace(/[./]/g, "\\$&")}: must file tagged PR-review findings`));
+  }
+});
+
+test("contract: analyst plan template keeps the risk line and the situations table", () => {
+  const errors = errorsFor(checkContract, (edit) =>
+    edit("agents/analyst.md", (t) => t.replaceAll("- Risk: risky", "- Risky: yes").replace("## Situations\n", "## Cases\n")),
+  );
+  const out = errors.join("\n");
+  assert.match(out, /analyst\.md: plan template must keep the '- Risk: risky' line/);
+  assert.match(out, /analyst\.md: plan template must keep '## Situations'/);
+});
+
+test("contract: plan gaps keep their reply fields", () => {
+  const errors = errorsFor(checkContract, (edit) => {
+    edit("agents/developer.md", (t) => t.replace("**Plan gap:**", "**Gap:**"));
+    edit("agents/reviewer.md", (t) => t.replace("**Plan gaps:**", "**Gaps:**"));
+  });
+  const out = errors.join("\n");
+  assert.match(out, /developer\.md: reply format must contain '\*\*Plan gap:\*\*'/);
+  assert.match(out, /reviewer\.md: reply format must contain '\*\*Plan gaps:\*\*'/);
+});
+
+test("contract: challenger verdict wording is enforced", () => {
+  const errors = errorsFor(checkContract, (edit) =>
+    edit("agents/challenger.md", (t) => t.replace("HOLDS or GAPS", "OK or NOT_OK")),
+  );
+  assert.match(errors.join("\n"), /challenger\.md: reply format must contain '\*\*Verdict:\*\* HOLDS or GAPS'/);
+});
+
+test("contract: pr-reviewer must know the accepted tag", () => {
+  const errors = errorsFor(checkContract, (edit) =>
+    edit("agents/pr-reviewer.md", (t) => t.replaceAll("[accepted]", "[known]")),
+  );
+  assert.match(errors.join("\n"), /pr-reviewer\.md: review agents must tag findings with '\[accepted\]'/);
+});
+
+test("contract: every orchestrator keeps the risky-plan rules", () => {
+  for (const file of ["commands/quest-herdr.md", "commands/quest-orca.md"]) {
+    const name = file.replace(/[./]/g, "\\$&");
+    const errors = errorsFor(checkContract, (edit) =>
+      edit(file, (t) =>
+        t
+          .replace("## Finish line\nSay this", "## Finish line\nTell this")
+          .replaceAll("^{tree}", "tree")
+          .replaceAll("accepted list", "known list")
+          .replaceAll("`Plan gap`", "gap")
+          .replace("Don't run the pr-reviewer again", "Run the pr-reviewer again"),
+      ),
+    );
+    const out = errors.join("\n");
+    assert.match(out, new RegExp(`${name}: '## Finish line' differs from commands/quest\\.md`));
+    assert.match(out, new RegExp(`${name}: must compare tree hashes after a risky review`));
+    assert.match(out, new RegExp(`${name}: must pass the accepted list`));
+    assert.match(out, new RegExp(`${name}: must stop a task on a 'Plan gap'`));
+    assert.match(out, new RegExp(`${name}: the fix round after the PR review must not run the pr-reviewer again`));
   }
 });

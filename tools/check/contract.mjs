@@ -1,6 +1,10 @@
 import { listMd, read } from "./lib.mjs";
 
 const TAGS = ["[introduced]", "[pre-existing]", "[speculative]"];
+const COMMANDS = ["commands/quest.md", "commands/quest-herdr.md", "commands/quest-orca.md"];
+
+/** A `## Heading` section of a Markdown file, up to the next `## `. */
+const section = (text, heading) => text.match(new RegExp(`^## ${heading}\\n[\\s\\S]*?(?=^## )`, "m"))?.[0];
 
 export function checkContract(root) {
   const errors = [];
@@ -21,6 +25,9 @@ export function checkContract(root) {
       }
       // Outside behavior the plan relies on is verified, not assumed.
       if (!/^## Verified behavior\s*$/m.test(text)) fail(path, "plan template must keep '## Verified behavior'");
+      // Risky plans: the orchestrators read the risk line, every other agent reads the table.
+      if (!text.includes("- Risk: risky")) fail(path, "plan template must keep the '- Risk: risky' line (orchestrators branch on it)");
+      if (!/^## Situations\s*$/m.test(text)) fail(path, "plan template must keep '## Situations' (risky plans are built and reviewed against it)");
     } else if (!/^## Reply format\s*$/m.test(text)) {
       fail(path, "missing '## Reply format' section");
     }
@@ -44,11 +51,36 @@ export function checkContract(root) {
   // Reviews are scoped to snapshot diffs; PR-review findings carry origin tags the orchestrators file.
   if (!reviewer.includes("git diff <base> <end>")) fail("agents/reviewer.md", "must review 'git diff <base> <end>' when given snapshots");
   const prReviewer = read(root, "agents/pr-reviewer.md");
-  for (const tag of TAGS) {
+  for (const tag of [...TAGS, "[accepted]"]) {
     if (!prReviewer.includes(tag)) fail("agents/pr-reviewer.md", `review agents must tag findings with '${tag}'`);
   }
 
-  for (const file of ["commands/quest.md", "commands/quest-herdr.md", "commands/quest-orca.md"]) {
+  // Risky plans: plan gaps travel from developer and reviewer to the orchestrators.
+  if (!developer.includes("**Plan gap:**")) fail("agents/developer.md", "reply format must contain '**Plan gap:**' (risky plans)");
+  if (!reviewer.includes("**Plan gaps:**")) fail("agents/reviewer.md", "reply format must contain '**Plan gaps:**' (risky plans)");
+  // The reviewer may break code on a risky plan only because it restores from the end snapshot.
+  if (!reviewer.includes("git restore --source=<end> --worktree")) fail("agents/reviewer.md", "a mutation must be restored with 'git restore --source=<end> --worktree'");
+  const challenger = read(root, "agents/challenger.md");
+  if (!/\*\*Verdict:\*\*\s*HOLDS or GAPS/.test(challenger)) fail("agents/challenger.md", "reply format must contain '**Verdict:** HOLDS or GAPS'");
+
+  // The risky-plan rules are one text, repeated in every orchestrator.
+  const shared = ["Risky plans", "Finish line", "Decisions that are the user's"];
+  const reference = read(root, COMMANDS[0]);
+  for (const file of COMMANDS) {
+    const text = read(root, file);
+    for (const heading of shared) {
+      const own = section(text, heading);
+      if (!own) fail(file, `missing '## ${heading}'`);
+      else if (own.replaceAll("subagent", "agent") !== section(reference, heading)?.replaceAll("subagent", "agent")) fail(file, `'## ${heading}' differs from ${COMMANDS[0]}`);
+    }
+    if (!text.includes("[accepted]") || !text.includes("accepted list")) fail(file, "must pass the accepted list to the PR review and handle '[accepted]' findings");
+    if (!text.includes("^{tree}") || !text.includes("git restore --source=<end> --worktree")) fail(file, "must compare tree hashes after a risky review and restore from the end snapshot");
+    if (!text.includes("**challenger**") && !/step `challenge`/.test(text)) fail(file, "must run the challenger on a risky plan");
+    if (!text.includes("`Plan gap`")) fail(file, "must stop a task on a 'Plan gap'");
+    if (!text.includes("Don't run the pr-reviewer again")) fail(file, "the fix round after the PR review must not run the pr-reviewer again");
+  }
+
+  for (const file of COMMANDS) {
     const text = read(root, file);
     if (!/\*\*re-review\*\*/.test(text)) fail(file, "fix loop must re-run the reviewer as a **re-review**");
     if (!text.includes("<HH:MM>–<HH:MM> (<n>m)")) fail(file, "run log lines must carry '<HH:MM>–<HH:MM> (<n>m)' timing");

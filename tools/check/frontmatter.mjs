@@ -28,7 +28,7 @@ export function checkFrontmatter(root) {
       if (FORBIDDEN_TOOLS.some((re) => re.test(tool))) fail(path, `tool not allowed by design: ${tool}`);
       if (ATLASSIAN_WRITE.test(tool)) fail(path, `Atlassian tools must be read-only: ${tool}`);
     }
-    if (["reviewer", "pr-reviewer"].includes(name) && list.includes("Edit")) fail(path, `${name} must stay read-only on code (no Edit)`);
+    if (["pr-reviewer", "challenger"].includes(name) && list.includes("Edit")) fail(path, `${name} must stay read-only on code (no Edit)`);
   }
 
   for (const file of listMd(root, "commands")) {

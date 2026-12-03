@@ -2,6 +2,23 @@
 
 Newest first. The top entry must match `VERSION` and the README title (`pnpm run check` verifies this).
 
+## v5.0.0
+Quest is safe for risky tickets. Prompted by one `--tier complex` run on a timing-sensitive ticket: 16 agent runs, about 6 hours, 4 fix rounds, 6 PASS verdicts out of 6, and every real defect found later by the PR review or by hand. The plan had listed 2 orderings of events; a table written by hand before the last fix had 25.
+
+A plan is **risky** when the work can break in ways acceptance criteria don't catch (timing or ordering, shared state, parts that must cooperate, caching, concurrency, a migration). You mark it with the new `--risky` flag, or the analyst rates it and shows its reason at approval. A risky plan takes extra steps; ordinary plans don't.
+- The analyst writes a `## Situations` table (events, fixed orderings, every other interleaving, absences and failures; each row with an end state, a test layer and a status) and proves anything the design treats as unique, ordered, stable or always present. It also records which environment is the truth for browser tests.
+- A new read-only agent, the **challenger**, attacks the table once before you see the plan. On GAPS the analyst answers once. The tier table gains a `challenger` column, and Herdr and Orca mode add a fifth pane only on a risky plan.
+- The developer writes one test per row and reports a row-to-test list. The reviewer reviews row by row and breaks the code itself once per behaviour to confirm a test fails. It gets `Edit` for that break only, restores each file with `git restore --source=<end> --worktree`, and the orchestrator compares the tree hash with the end snapshot after every such review.
+- A **plan gap** (a situation the table lacks or gets wrong) stops the task. The analyst updates the table, you approve the changed rows, and the task gets a full review. Plan gaps don't count as fix rounds.
+
+For every plan:
+- A regression guard must now show the failure seen after the developer broke the guarded code; "it was already green" is no longer enough. This is the one extra cost on ordinary runs.
+- The PR review gets an accepted list and a new `[accepted]` tag, so items you already accepted don't come back as new.
+- The v4.3.0 stop rule is replaced. For `[introduced]` Critical or Important findings the orchestrator proposes one fix round inside the run (the analyst adds a task, then developer and reviewer) and waits for your go-ahead. It never proposes a ticket for them and never runs a second PR review.
+- The orchestrator states a finish line at approval, and asks you before it accepts a trade-off between two harms, adds an accepted exception, or moves an introduced defect out of the run.
+
+Breaking: the reviewer is no longer strictly read-only, the run can stop for you after the plan checkpoint, and the plan template's `Models:` line names five agents. The checker guards the new contracts. `GLOSSARY.md` defines the terms. This rests on one run, and nothing here was dry-run before release.
+
 ## v4.4.0
 Fewer taste debates in review. The analyst's plan gets a `## Developer's call` section: the details it leaves to the developer on purpose (layout values, naming, internal structure). The orchestrator points the reviewer at that section and tells it which behaviour the plan defers to later tasks, so neither comes back as a finding. The reviewer's must-fix bar is now explicit: an item blocks only if it breaks a covered acceptance criterion, fails the build or the tests, is a bug reachable with realistic input, or is a security problem. Everything else is "Nice to have". A test that guards existing behaviour and was green from the start can be reported as `regression guard — <why it was already green>` on the developer's `Red:` line, and the reviewer accepts it if the reason holds. These edits ran from `~/.claude` since 2026-11-29 and are now in the repo.
 
