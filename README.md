@@ -1,4 +1,4 @@
-# Guild — v4.3.0 (Herdr and Orca panes)
+# Guild — v4.4.0 (Herdr and Orca panes)
 
 Guild is a set of multi-agent workflows for Claude Code. Today it has one: `/quest`, the dev flow.
 

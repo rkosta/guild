@@ -124,7 +124,7 @@ Then, if a worker is still running, wait again. End your turn only at the approv
 ## Phase 2 — Execute (for each task, in order)
 0. **Baseline** (once, before the first developer step): take a snapshot and add `- Base: <sha>` to the plan's `## Workflow` section.
 1. **Developer:** take a snapshot and add `- Task base: <sha>` to the task's block in the plan. Brief with plan path and task ID. It writes the tests and the code, test-first.
-2. **Reviewer:** take a snapshot (the task's end). Brief with plan path, task ID, the developer's changed-files list, and the range to review: `git diff <task base> <end>`.
+2. **Reviewer:** take a snapshot (the task's end). Brief with plan path, task ID, the developer's changed-files list, and the range to review: `git diff <task base> <end>`. Also tell the reviewer which behaviour the plan defers to later tasks (so it isn't flagged) and point it at the plan's `## Developer's call` section.
 3. On CHANGES_REQUESTED: brief the developer with the must-fix list, take a snapshot when it is done, then re-run the reviewer as a **re-review**: brief it with the previous must-fix list, the developer's fix reply, and the fix diff `git diff <previous end> <new end>`. `Task base` stays the same. Maximum **2 fix rounds** per task; if it still fails, stop and report what's blocking.
 4. On PASS: set the task's `Status:` to `done` in the plan and tick its acceptance criteria.
 

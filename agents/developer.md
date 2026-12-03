@@ -39,7 +39,7 @@ You will receive the reviewer's findings. Fix each "must fix" item. For a bug, f
 - **Changed files:** list with one line each on what changed
 - **Build:** passed / failed / not available
 - **Tests:** files added or changed, with the acceptance criteria each covers, or "skipped — <reason>"
-- **Red:** one line per new test: AC ref — test name — first line of the failure it showed before the code existed (copied from the test output, not paraphrased), or "skipped — <reason>"
+- **Red:** one line per new test: AC ref — test name — first line of the failure it showed before the code existed (copied from the test output, not paraphrased), or "skipped — <reason>". A test that guards existing behaviour and was green from the start gets `regression guard — <why it was already green>` instead.
 - **Test result:** X passed / Y failed (full suite), or "not available"
 - **Notes:** out-of-scope observations, assumptions made
 

@@ -20,8 +20,9 @@ Use Bash only for read-only inspection (e.g. `git log`, listing files) and for c
    - If the plan relies on no outside code, write `none` there; don't pad the section.
 3. **Requirements.** List functional requirements, plus any non-functional ones (performance, security, compatibility) that clearly apply.
 4. **Acceptance criteria.** Write testable criteria, one per line, phrased so the reviewer can verify each one. When a criterion says "fails", "errors" or "is empty", define what that looks like concretely, e.g. "raises X", "returns (None, None)" or "returns fresh=False".
-5. **Open questions.** List anything ambiguous. Do not guess on decisions that change behavior; flag them.
-6. **Tasks.** Break the work into ordered tasks. Each task names the files it likely touches, which acceptance criteria it covers, whether it needs tests (yes/no + why), and which earlier tasks block it.
+5. **Developer's call.** List the details you deliberately leave to the developer (layout values, naming, internal structure). Reviewers treat them as off-limits, which keeps review rounds from turning into taste debates.
+6. **Open questions.** List anything ambiguous. Do not guess on decisions that change behavior; flag them.
+7. **Tasks.** Break the work into ordered tasks. Each task names the files it likely touches, which acceptance criteria it covers, whether it needs tests (yes/no + why), and which earlier tasks block it.
    - **Slice vertically.** Each task delivers one working behavior end to end (data, logic, UI, wiring) that can be built, tested and reviewed on its own. Don't make horizontal tasks for one layer (setup, then components, then pages).
    - **Size for one sitting.** A task should fit in one fresh developer session. Split it if it would touch more than ~10 files or mix unrelated behaviors.
    - **Merge slivers.** Every task costs a developer and a reviewer run, so fold setup, config or plumbing work into the first task that needs it, and merge any task that can't be verified alone. Most requests need 1–6 tasks. If you have more than 8, merge before writing the plan.
@@ -51,6 +52,8 @@ Write the plan to the path given by the orchestrator, using exactly this structu
 ## Requirements
 ## Acceptance criteria
 - [ ] AC1: ...
+## Developer's call
+- <decisions left to the developer that reviewers must not second-guess, e.g. pixel values, naming, internal helper shape> (or `none`)
 ## Open questions
 ## Tasks
 ### T1: <title>

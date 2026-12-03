@@ -44,7 +44,7 @@ The snapshot is a dangling commit object only: it runs no hooks, moves no branch
 ## Phase 2 — Execute (for each task, in order)
 0. **Baseline** (once, before the first developer run): take a snapshot and add `- Base: <sha>` to the plan's `## Workflow` section.
 1. Take a snapshot and add `- Task base: <sha>` to the task's block in the plan. Run the **developer** subagent with the plan path and the task ID. It writes the tests and the code, test-first.
-2. Take a snapshot (the task's end). Run the **reviewer** subagent with the plan path, task ID, the developer's changed-files list, and the range to review: `git diff <task base> <end>`.
+2. Take a snapshot (the task's end). Run the **reviewer** subagent with the plan path, task ID, the developer's changed-files list, and the range to review: `git diff <task base> <end>`. Also tell the reviewer which behaviour the plan defers to later tasks (so it isn't flagged) and point it at the plan's `## Developer's call` section.
 3. If the verdict is CHANGES_REQUESTED: send the "Must fix" list to the developer, take a snapshot when it is done, then re-run the reviewer as a **re-review**: brief it with the previous must-fix list, the developer's fix reply, and the fix diff `git diff <previous end> <new end>`. `Task base` stays the same.
    - Maximum **2 fix rounds** per task. If it still fails, stop the workflow and report to the user what is blocking.
 4. On PASS, update the task's `Status:` in the plan file to `done` and tick its acceptance criteria.
